@@ -64,10 +64,30 @@ public class TrainingSessionController {
         return Result.ok(sessionService.cancel(SecurityUtils.currentUserId(), sessionId));
     }
 
+    @DeleteMapping("/{sessionId}")
+    public Result<Void> delete(@PathVariable Long sessionId) {
+        sessionService.delete(SecurityUtils.currentUserId(), sessionId);
+        return Result.ok();
+    }
+
     @PostMapping("/{sessionId}/exercises")
     public Result<SessionViews.Detail> addExercise(@PathVariable Long sessionId,
                                                    @Valid @RequestBody SessionRequests.AddExercise request) {
         return Result.ok(sessionService.addExercise(SecurityUtils.currentUserId(), sessionId, request));
+    }
+
+    @PostMapping("/{sessionId}/complete-planned")
+    public Result<SessionViews.CompletionResult> completeAllPlanned(@PathVariable Long sessionId) {
+        return Result.ok(sessionService.completeAllPlanned(SecurityUtils.currentUserId(), sessionId));
+    }
+
+    @PostMapping("/{sessionId}/exercises/{sessionExerciseId}/complete-planned")
+    public Result<SessionViews.CompletionResult> completePlannedExercise(
+            @PathVariable Long sessionId,
+            @PathVariable Long sessionExerciseId) {
+        return Result.ok(sessionService.completePlannedExercise(
+                SecurityUtils.currentUserId(), sessionId, sessionExerciseId
+        ));
     }
 
     @PostMapping("/{sessionId}/exercises/{sessionExerciseId}/replace")

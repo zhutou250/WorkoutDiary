@@ -3,6 +3,7 @@ package com.fitness.statistics;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,5 +37,32 @@ class StatisticsCalculatorTest {
         assertEquals(new BigDecimal("100.0"), StatisticsCalculator.completionPct(6, 6));
         assertEquals(new BigDecimal("83.3"), StatisticsCalculator.completionPct(5, 6));
         assertNull(StatisticsCalculator.completionPct(5, 0));
+    }
+
+    @Test
+    void extraSetsOnlyCountsSetsBeyondPlan() {
+        assertEquals(3, StatisticsCalculator.extraSets(9, 6));
+        assertEquals(0, StatisticsCalculator.extraSets(5, 6));
+        assertEquals(0, StatisticsCalculator.extraSets(3, 0));
+    }
+
+    @Test
+    void muscleContributionUsesWeightAndSideFactor() {
+        assertEquals(new BigDecimal("1.00"),
+                StatisticsCalculator.effectiveSetContribution("BOTH", new BigDecimal("1.00")));
+        assertEquals(new BigDecimal("0.40"),
+                StatisticsCalculator.effectiveSetContribution("BOTH", new BigDecimal("0.40")));
+        assertEquals(new BigDecimal("0.50"),
+                StatisticsCalculator.effectiveSetContribution("L", new BigDecimal("1.00")));
+        assertEquals(new BigDecimal("0.20"),
+                StatisticsCalculator.effectiveSetContribution("R", new BigDecimal("0.40")));
+    }
+
+    @Test
+    void weekStartsOnMonday() {
+        assertEquals(LocalDate.of(2026, 11, 9),
+                StatisticsCalculator.weekStart(LocalDate.of(2026, 11, 9)));
+        assertEquals(LocalDate.of(2026, 11, 9),
+                StatisticsCalculator.weekStart(LocalDate.of(2026, 11, 15)));
     }
 }

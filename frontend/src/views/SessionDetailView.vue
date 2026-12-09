@@ -7,6 +7,9 @@ import {
   addSessionExercise,
   addWorkoutSet,
   cancelSession,
+  completeAllPlanned,
+  completePlannedExercise,
+  deleteSession,
   deleteWorkoutSet,
   finishSession,
   getSession,
@@ -21,6 +24,7 @@ const router = useRouter()
 const session = ref(null)
 const loading = ref(false)
 const exerciseOptions = ref([])
+const completing = ref(false)
 
 const setDialogVisible = ref(false)
 const setSaving = ref(false)
@@ -80,6 +84,13 @@ const feelingOptions = [
 
 const isActive = computed(() => session.value?.status === 'IN_PROGRESS')
 const canFinish = computed(() => (session.value?.completedSets || 0) > 0)
+const hasPlanRemaining = computed(() =>
+  (session.value?.exercises || []).some((exercise) =>
+    exercise.deviationType === 'NONE'
+    && exercise.plannedSets > 0
+    && exercise.completedSets < exercise.plannedSets
+  )
+)
 
 function numberText(value, fallback = '—') {
   return value == null || value === '' ? fallback : Number(value).toLocaleString('zh-CN')
@@ -205,6 +216,40 @@ async function removeSet(item) {
   }
 }
 
+async function completeExercise(exercise) {
+  completing.value = true
+  try {
+    const result = await completePlannedExercise(session.value.id, exercise.id)
+    session.value = result.session
+    if (result.createdSets > 0) {
+      ElMessage.success(`已按计划补齐 ${result.createdSets} 组，可以继续编辑`)
+    } else {
+      ElMessage.info('这个动作的计划组已经全部有记录')
+    }
+  } catch {
+    // 请求错误已统一提示
+  } finally {
+    completing.value = false
+  }
+}
+
+async function completeAll() {
+  completing.value = true
+  try {
+    const result = await completeAllPlanned(session.value.id)
+    session.value = result.session
+    if (result.createdSets > 0) {
+      ElMessage.success(`已按计划补齐 ${result.createdSets} 组，涉及 ${result.touchedExercises} 个动作`)
+    } else {
+      ElMessage.info('所有计划动作都已经有组记录')
+    }
+  } catch {
+    // 请求错误已统一提示
+  } finally {
+    completing.value = false
+  }
+}
+
 function openAddExercise() {
   addExerciseId.value = null
   addExerciseVisible.value = true
@@ -302,6 +347,21 @@ async function cancelTraining() {
   }
 }
 
+async function removeSession() {
+  try {
+    await ElMessageBox.confirm(
+      '删除后本次训练的动作和组数据会一起清除，统计结果会重新计算，且无法恢复。确定删除吗？',
+      '删除训练记录',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+    await deleteSession(session.value.id)
+    ElMessage.success('训练记录已删除')
+    router.push('/sessions')
+  } catch {
+    // 用户取消或请求失败
+  }
+}
+
 onMounted(async () => {
   await Promise.all([loadSession(), loadExercises()])
 })
@@ -325,6 +385,14 @@ onMounted(async () => {
           <p>{{ session.planNameSnapshot }} · {{ session.sessionDate }}</p>
         </div>
         <div v-if="isActive" class="head-actions">
+          <el-button
+            :disabled="!hasPlanRemaining"
+            :loading="completing"
+            @click="completeAll"
+          >
+            <el-icon><CircleCheck /></el-icon>
+            全部按计划完成
+          </el-button>
           <el-button @click="openAddExercise">
             <el-icon><Plus /></el-icon>
             临时加动作
@@ -332,13 +400,19 @@ onMounted(async () => {
           <el-button type="danger" plain @click="cancelTraining">取消训练</el-button>
           <el-button type="primary" :disabled="!canFinish" @click="openFinish">结束训练</el-button>
         </div>
+        <div v-else class="head-actions">
+          <el-button type="danger" plain @click="removeSession">删除记录</el-button>
+        </div>
       </div>
 
       <section class="summary-grid">
         <div class="summary-card card">
           <span>完成组数</span>
           <strong>{{ session.completedSets }}</strong>
-          <small>共记录 {{ session.totalSets }} 组</small>
+          <small>
+            共记录 {{ session.totalSets }} 组
+            <template v-if="session.extraSets"> · 额外 {{ session.extraSets }} 组</template>
+          </small>
         </div>
         <div class="summary-card card">
           <span>训练量</span>
@@ -384,6 +458,18 @@ onMounted(async () => {
             <el-icon><Plus /></el-icon>
             添加一组
           </el-button>
+          <el-button
+            v-if="exercise.deviationType === 'NONE' && exercise.plannedSets > 0"
+            type="success"
+            plain
+            size="small"
+            :disabled="completing || exercise.completedSets >= exercise.plannedSets"
+            :loading="completing"
+            @click="completeExercise(exercise)"
+          >
+            <el-icon><CircleCheck /></el-icon>
+            按计划完成
+          </el-button>
           <el-button size="small" @click="openReplace(exercise)">替换动作</el-button>
           <el-button
             size="small"
@@ -427,7 +513,9 @@ onMounted(async () => {
           </el-table-column>
         </el-table>
         <div v-else class="set-empty">
-          {{ exercise.deviationType === 'SKIPPED' ? '本次训练跳过了这个动作' : '还没有组记录，点击“添加一组”开始记录' }}
+          {{ exercise.deviationType === 'SKIPPED'
+            ? '本次训练跳过了这个动作'
+            : '还没有组记录，可以逐组添加，也可以点击“按计划完成”批量生成' }}
         </div>
       </section>
 

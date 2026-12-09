@@ -21,6 +21,7 @@ public final class SessionViews {
             int exerciseCount,
             int completedSets,
             int totalSets,
+            int extraSets,
             BigDecimal volumeKg
     ) {
     }
@@ -40,8 +41,16 @@ public final class SessionViews {
             int exerciseCount,
             int completedSets,
             int totalSets,
+            int extraSets,
             BigDecimal volumeKg,
             List<Exercise> exercises
+    ) {
+    }
+
+    public record CompletionResult(
+            int createdSets,
+            int touchedExercises,
+            Detail session
     ) {
     }
 
@@ -60,6 +69,7 @@ public final class SessionViews {
             String deviationType,
             String actualNote,
             int completedSets,
+            int extraSets,
             BigDecimal volumeKg,
             BigDecimal estimated1RmKg,
             List<SetItem> sets

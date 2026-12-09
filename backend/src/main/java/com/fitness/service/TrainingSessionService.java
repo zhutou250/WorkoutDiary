@@ -19,6 +19,7 @@ import com.fitness.mapper.PlanExerciseMapper;
 import com.fitness.mapper.SessionExerciseMapper;
 import com.fitness.mapper.WorkoutSessionMapper;
 import com.fitness.mapper.WorkoutSetMapper;
+import com.fitness.statistics.StatisticsCalculator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -195,6 +196,9 @@ public class TrainingSessionService {
         int totalSets = exerciseViews.stream()
                 .mapToInt(item -> item.sets().size())
                 .sum();
+        int extraSets = exerciseViews.stream()
+                .mapToInt(SessionViews.Exercise::extraSets)
+                .sum();
         BigDecimal volume = exerciseViews.stream()
                 .map(SessionViews.Exercise::volumeKg)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -214,6 +218,7 @@ public class TrainingSessionService {
                 exerciseViews.size(),
                 completedSets,
                 totalSets,
+                extraSets,
                 volume,
                 exerciseViews
         );
@@ -243,6 +248,45 @@ public class TrainingSessionService {
         item.setActualNote(request.actualNote());
         sessionExerciseMapper.insert(item);
         return detail(userId, sessionId);
+    }
+
+    @Transactional
+    public SessionViews.CompletionResult completePlannedExercise(
+            Long userId, Long sessionId, Long sessionExerciseId) {
+        WorkoutSession session = requireSession(sessionId, userId);
+        requireInProgress(session);
+        SessionExercise item = requireSessionExercise(sessionId, sessionExerciseId);
+        int createdSets = fillPlannedSets(item);
+        return new SessionViews.CompletionResult(
+                createdSets,
+                createdSets > 0 ? 1 : 0,
+                detail(userId, sessionId)
+        );
+    }
+
+    @Transactional
+    public SessionViews.CompletionResult completeAllPlanned(Long userId, Long sessionId) {
+        WorkoutSession session = requireSession(sessionId, userId);
+        requireInProgress(session);
+        List<SessionExercise> exercises = sessionExerciseMapper.selectList(
+                new LambdaQueryWrapper<SessionExercise>()
+                        .eq(SessionExercise::getSessionId, sessionId)
+                        .orderByAsc(SessionExercise::getSortNo)
+        );
+        int createdSets = 0;
+        int touchedExercises = 0;
+        for (SessionExercise item : exercises) {
+            int created = fillPlannedSets(item);
+            if (created > 0) {
+                createdSets += created;
+                touchedExercises++;
+            }
+        }
+        return new SessionViews.CompletionResult(
+                createdSets,
+                touchedExercises,
+                detail(userId, sessionId)
+        );
     }
 
     @Transactional
@@ -426,6 +470,15 @@ public class TrainingSessionService {
         return detail(userId, sessionId);
     }
 
+    @Transactional
+    public void delete(Long userId, Long sessionId) {
+        WorkoutSession session = requireSession(sessionId, userId);
+        if ("IN_PROGRESS".equals(session.getStatus())) {
+            throw new BusinessException("进行中的训练请先取消或结束后再删除");
+        }
+        sessionMapper.deleteById(sessionId);
+    }
+
     private SessionViews.Summary toSummary(WorkoutSession session) {
         List<SessionExercise> exercises = sessionExerciseMapper.selectList(
                 new LambdaQueryWrapper<SessionExercise>().eq(SessionExercise::getSessionId, session.getId())
@@ -438,14 +491,23 @@ public class TrainingSessionService {
                 );
 
         int completedSets = 0;
+        Map<Long, Integer> completedByExercise = new java.util.HashMap<>();
         BigDecimal volume = BigDecimal.ZERO;
         for (WorkoutSet set : sets) {
             if (isEffectiveSet(set)) {
                 completedSets++;
+                completedByExercise.merge(set.getSessionExerciseId(), 1, Integer::sum);
                 if (set.getWeightKg() != null && set.getReps() != null) {
                     volume = volume.add(set.getWeightKg().multiply(BigDecimal.valueOf(set.getReps())));
                 }
             }
+        }
+        int extraSets = 0;
+        for (SessionExercise exercise : exercises) {
+            extraSets += StatisticsCalculator.extraSets(
+                    completedByExercise.getOrDefault(exercise.getId(), 0),
+                    exercise.getPlannedSets() == null ? 0 : exercise.getPlannedSets()
+            );
         }
         return new SessionViews.Summary(
                 session.getId(),
@@ -458,12 +520,14 @@ public class TrainingSessionService {
                 exercises.size(),
                 completedSets,
                 sets.size(),
+                extraSets,
                 volume
         );
     }
 
     private SessionViews.Exercise toExerciseView(SessionExercise item, Exercise exercise, List<WorkoutSet> sets) {
         int completedSets = 0;
+        int plannedSets = item.getPlannedSets() == null ? 0 : item.getPlannedSets();
         BigDecimal volume = BigDecimal.ZERO;
         BigDecimal bestE1rm = null;
         for (WorkoutSet set : sets) {
@@ -503,6 +567,7 @@ public class TrainingSessionService {
                 item.getDeviationType(),
                 item.getActualNote(),
                 completedSets,
+                StatisticsCalculator.extraSets(completedSets, plannedSets),
                 volume,
                 bestE1rm,
                 sets.stream().map(this::toSetView).toList()
@@ -541,6 +606,55 @@ public class TrainingSessionService {
                         .last("LIMIT 1")
         );
         return sets.isEmpty() || sets.get(0).getSetNo() == null ? 1 : sets.get(0).getSetNo() + 1;
+    }
+
+    private int fillPlannedSets(SessionExercise item) {
+        if (item.getPlannedSets() == null || item.getPlannedSets() <= 0
+                || "SKIPPED".equals(item.getDeviationType())
+                || "SWAPPED".equals(item.getDeviationType())) {
+            return 0;
+        }
+        Integer reps = item.getPlannedRepsMax() != null
+                ? item.getPlannedRepsMax()
+                : item.getPlannedRepsMin();
+        Integer duration = item.getPlannedDurationSec();
+        if (reps == null && duration == null) {
+            return 0;
+        }
+
+        List<WorkoutSet> existingSets = workoutSetMapper.selectList(
+                new LambdaQueryWrapper<WorkoutSet>()
+                        .eq(WorkoutSet::getSessionExerciseId, item.getId())
+        );
+        Set<String> existingKeys = existingSets.stream()
+                .map(set -> set.getSetNo() + ":" + set.getSide())
+                .collect(Collectors.toSet());
+
+        int created = 0;
+        LocalDateTime now = LocalDateTime.now(ZONE);
+        for (int setNo = 1; setNo <= item.getPlannedSets(); setNo++) {
+            if (existingKeys.contains(setNo + ":BOTH")) {
+                continue;
+            }
+            WorkoutSet set = new WorkoutSet();
+            set.setSessionExerciseId(item.getId());
+            set.setSetNo(setNo);
+            set.setPhase("WORK");
+            set.setSetType("STRAIGHT");
+            set.setSide("BOTH");
+            set.setWeightKg(item.getPlannedWeightKg());
+            set.setReps(reps);
+            set.setDurationSec(duration);
+            set.setRir(null);
+            set.setRpe(null);
+            set.setIsFailure(false);
+            set.setIsCompleted(true);
+            set.setCompletedAt(now);
+            workoutSetMapper.insert(set);
+            existingKeys.add(setNo + ":BOTH");
+            created++;
+        }
+        return created;
     }
 
     private WorkoutSession requireSession(Long sessionId, Long userId) {

@@ -7,9 +7,14 @@ export const startFreeSession = () => http.post('/sessions/free')
 export const getSession = (id) => http.get(`/sessions/${id}`)
 export const finishSession = (id, data) => http.post(`/sessions/${id}/finish`, data)
 export const cancelSession = (id) => http.post(`/sessions/${id}/cancel`)
+export const deleteSession = (id) => http.delete(`/sessions/${id}`)
 
 export const addSessionExercise = (sessionId, data) =>
   http.post(`/sessions/${sessionId}/exercises`, data)
+export const completePlannedExercise = (sessionId, sessionExerciseId) =>
+  http.post(`/sessions/${sessionId}/exercises/${sessionExerciseId}/complete-planned`)
+export const completeAllPlanned = (sessionId) =>
+  http.post(`/sessions/${sessionId}/complete-planned`)
 export const replaceSessionExercise = (sessionId, sessionExerciseId, data) =>
   http.post(`/sessions/${sessionId}/exercises/${sessionExerciseId}/replace`, data)
 export const skipSessionExercise = (sessionId, sessionExerciseId) =>

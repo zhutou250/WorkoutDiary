@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
         <div class="summary-card card">
           <span>计划完成度</span>
           <strong>{{ completionText() }}</strong>
-          <small>正式组口径</small>
+          <small>正式组口径 · 额外 {{ overview.extraSets || 0 }} 组</small>
         </div>
       </section>
 

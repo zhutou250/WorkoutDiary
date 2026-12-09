@@ -22,11 +22,9 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -56,9 +54,7 @@ public class StatisticsService {
 
     public StatsViews.Overview overview(Long userId, int weeks) {
         int window = Math.min(52, Math.max(1, weeks));
-        LocalDate weekStart = LocalDate.now(ZONE).with(
-                TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
-        );
+        LocalDate weekStart = StatisticsCalculator.weekStart(LocalDate.now(ZONE));
         LocalDate periodStart = weekStart.minusWeeks(window - 1L);
 
         List<WorkoutSession> sessions = sessionMapper.selectList(
@@ -77,15 +73,14 @@ public class StatisticsService {
         BigDecimal totalVolume = BigDecimal.ZERO;
         int completedSets = 0;
         int plannedSets = 0;
+        int extraSets = 0;
         Map<LocalDate, WeekAccumulator> weekAccumulators = new LinkedHashMap<>();
         Map<Long, BigDecimal> muscleSets = new LinkedHashMap<>();
         Map<Long, BigDecimal> exerciseVolume = new LinkedHashMap<>();
         Map<Long, BigDecimal> exerciseBest1Rm = new LinkedHashMap<>();
 
         for (WorkoutSession session : sessions) {
-            LocalDate weekOf = session.getSessionDate().with(
-                    TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
-            );
+            LocalDate weekOf = StatisticsCalculator.weekStart(session.getSessionDate());
             WeekAccumulator week = weekAccumulators.computeIfAbsent(weekOf, key -> new WeekAccumulator());
 
             List<SessionExercise> exercises = data.exercisesBySession().getOrDefault(session.getId(), List.of());
@@ -94,6 +89,7 @@ public class StatisticsService {
             BigDecimal sessionVolume = BigDecimal.ZERO;
 
             for (SessionExercise item : exercises) {
+                int exerciseCompleted = 0;
                 if (item.getPlannedSets() != null) {
                     plannedSets += item.getPlannedSets();
                     sessionPlanned += item.getPlannedSets();
@@ -104,16 +100,16 @@ public class StatisticsService {
                     }
                     completedSets++;
                     sessionCompleted++;
+                    exerciseCompleted++;
 
                     BigDecimal volume = StatisticsCalculator.volume(set.getWeightKg(), set.getReps());
                     totalVolume = totalVolume.add(volume);
                     sessionVolume = sessionVolume.add(volume);
                     exerciseVolume.merge(item.getExerciseId(), volume, BigDecimal::add);
 
-                    BigDecimal side = StatisticsCalculator.sideFactor(set.getSide());
                     for (ExerciseMuscle link : muscleLinks.getOrDefault(item.getExerciseId(), List.of())) {
-                        BigDecimal contribution = side.multiply(
-                                link.getWeight() == null ? BigDecimal.ONE : link.getWeight()
+                        BigDecimal contribution = StatisticsCalculator.effectiveSetContribution(
+                                set.getSide(), link.getWeight()
                         );
                         muscleSets.merge(link.getMuscleGroupId(), contribution, BigDecimal::add);
                     }
@@ -127,6 +123,10 @@ public class StatisticsService {
                         }
                     }
                 }
+                extraSets += StatisticsCalculator.extraSets(
+                        exerciseCompleted,
+                        item.getPlannedSets() == null ? 0 : item.getPlannedSets()
+                );
             }
 
             week.dates.add(session.getSessionDate());
@@ -165,6 +165,7 @@ public class StatisticsService {
                 completedSets,
                 plannedSets,
                 completion,
+                extraSets,
                 weekViews,
                 muscleViews,
                 exerciseStats
@@ -268,9 +269,7 @@ public class StatisticsService {
 
     public List<StatsViews.MuscleWeek> muscleWeekly(Long userId, int weeks) {
         int window = Math.min(52, Math.max(1, weeks));
-        LocalDate weekStart = LocalDate.now(ZONE).with(
-                TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
-        );
+        LocalDate weekStart = StatisticsCalculator.weekStart(LocalDate.now(ZONE));
         LocalDate periodStart = weekStart.minusWeeks(window - 1L);
 
         List<WorkoutSession> sessions = sessionMapper.selectList(
@@ -289,19 +288,16 @@ public class StatisticsService {
         Map<LocalDate, Map<Long, BigDecimal>> byWeek = new LinkedHashMap<>();
 
         for (WorkoutSession session : sessions) {
-            LocalDate weekOf = session.getSessionDate().with(
-                    TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)
-            );
+            LocalDate weekOf = StatisticsCalculator.weekStart(session.getSessionDate());
             Map<Long, BigDecimal> muscleSets = byWeek.computeIfAbsent(weekOf, key -> new LinkedHashMap<>());
             for (SessionExercise item : data.exercisesBySession().getOrDefault(session.getId(), List.of())) {
                 for (WorkoutSet set : data.setsByExercise().getOrDefault(item.getId(), List.of())) {
                     if (!isEffectiveSet(set)) {
                         continue;
                     }
-                    BigDecimal side = StatisticsCalculator.sideFactor(set.getSide());
                     for (ExerciseMuscle link : muscleLinks.getOrDefault(item.getExerciseId(), List.of())) {
-                        BigDecimal contribution = side.multiply(
-                                link.getWeight() == null ? BigDecimal.ONE : link.getWeight()
+                        BigDecimal contribution = StatisticsCalculator.effectiveSetContribution(
+                                set.getSide(), link.getWeight()
                         );
                         muscleSets.merge(link.getMuscleGroupId(), contribution, BigDecimal::add);
                     }

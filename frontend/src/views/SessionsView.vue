@@ -1,7 +1,8 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getActiveSession, listSessions, startFreeSession } from '../api/sessions'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { deleteSession, getActiveSession, listSessions, startFreeSession } from '../api/sessions'
 
 const router = useRouter()
 const loading = ref(false)
@@ -72,6 +73,24 @@ async function startFree() {
   }
 }
 
+async function removeSession(item) {
+  try {
+    await ElMessageBox.confirm(
+      `删除 ${item.sessionDate} 的训练记录吗？该次训练的动作和组数据会一起删除，统计结果会重新计算，删除后无法恢复。`,
+      '删除训练记录',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
+    )
+    await deleteSession(item.id)
+    ElMessage.success('训练记录已删除')
+    if (records.value.length === 1 && query.page > 1) {
+      query.page -= 1
+    }
+    await Promise.all([loadActive(), loadRecords()])
+  } catch {
+    // 用户取消或请求失败
+  }
+}
+
 onMounted(async () => {
   await Promise.all([loadActive(), loadRecords()])
 })
@@ -136,8 +155,11 @@ onMounted(async () => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="完成组数" width="110">
-          <template #default="{ row }">{{ row.completedSets }} / {{ row.totalSets }}</template>
+        <el-table-column label="完成组数" width="150">
+          <template #default="{ row }">
+            {{ row.completedSets }} / {{ row.totalSets }}
+            <span v-if="row.extraSets" class="extra">（额外 {{ row.extraSets }}）</span>
+          </template>
         </el-table-column>
         <el-table-column label="训练量" width="130">
           <template #default="{ row }">
@@ -150,9 +172,17 @@ onMounted(async () => {
         <el-table-column label="开始时间" width="125">
           <template #default="{ row }">{{ formatTime(row.startedAt) }}</template>
         </el-table-column>
-        <el-table-column label="" width="90" fixed="right">
+        <el-table-column label="" width="150" fixed="right">
           <template #default="{ row }">
             <el-button text type="primary" @click="router.push(`/sessions/${row.id}`)">查看</el-button>
+            <el-button
+              v-if="row.status !== 'IN_PROGRESS'"
+              text
+              type="danger"
+              @click="removeSession(row)"
+            >
+              删除
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -260,6 +290,11 @@ onMounted(async () => {
 
 .unit {
   color: #8b95a7;
+  font-size: 11px;
+}
+
+.extra {
+  color: #f0a020;
   font-size: 11px;
 }
 

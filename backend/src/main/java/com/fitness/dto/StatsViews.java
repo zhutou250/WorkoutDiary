@@ -18,6 +18,7 @@ public final class StatsViews {
             int completedSets,
             int plannedSets,
             BigDecimal completionPct,
+            int extraSets,
             List<Week> weeks,
             List<Muscle> muscles,
             List<ExerciseStat> exercises
