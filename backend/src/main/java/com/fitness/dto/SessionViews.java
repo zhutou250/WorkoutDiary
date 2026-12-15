@@ -19,6 +19,7 @@ public final class SessionViews {
             LocalDateTime startedAt,
             LocalDateTime endedAt,
             int exerciseCount,
+            List<String> exerciseNames,
             int completedSets,
             int totalSets,
             int extraSets,

@@ -179,7 +179,13 @@ public class TrainingPlanService {
     @Transactional
     public PlanViews.Detail update(Long userId, Long planId, PlanRequests.Update request) {
         WorkoutPlan plan = requirePlan(planId, userId);
-        requireEditable(plan);
+        boolean hasContentChange = request.name() != null
+                || request.goal() != null
+                || request.startDate() != null
+                || request.weeks() != null;
+        if (hasContentChange) {
+            requireEditable(plan);
+        }
 
         if (request.name() != null) {
             if (request.name().isBlank()) {
@@ -416,8 +422,8 @@ public class TrainingPlanService {
     }
 
     private void requireEditable(WorkoutPlan plan) {
-        if ("ARCHIVED".equals(plan.getStatus())) {
-            throw new BusinessException("已归档的计划不能修改，请先恢复为草稿或进行中");
+        if ("ARCHIVED".equals(plan.getStatus()) || "COMPLETED".equals(plan.getStatus())) {
+            throw new BusinessException("已完成或已归档的计划不能修改，请先重新启用");
         }
     }
 

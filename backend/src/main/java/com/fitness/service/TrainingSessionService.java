@@ -56,7 +56,8 @@ public class TrainingSessionService {
     private final ExerciseMapper exerciseMapper;
     private final TrainingPlanService planService;
 
-    public PageResult<SessionViews.Summary> list(Long userId, String status, long page, long size) {
+    public PageResult<SessionViews.Summary> list(Long userId, String status, LocalDate date,
+                                                 long page, long size) {
         if (status != null && !status.isBlank() && !SESSION_STATUSES.contains(status)) {
             throw new BusinessException("训练状态取值不正确");
         }
@@ -68,6 +69,7 @@ public class TrainingSessionService {
                 new LambdaQueryWrapper<WorkoutSession>()
                         .eq(WorkoutSession::getUserId, userId)
                         .eq(status != null && !status.isBlank(), WorkoutSession::getStatus, status)
+                        .eq(date != null, WorkoutSession::getSessionDate, date)
                         .orderByDesc(WorkoutSession::getSessionDate)
                         .orderByDesc(WorkoutSession::getId)
         );
@@ -96,8 +98,8 @@ public class TrainingSessionService {
             throw new BusinessException(404, "训练日不存在");
         }
         WorkoutPlan plan = planService.requirePlan(day.getPlanId(), userId);
-        if ("ARCHIVED".equals(plan.getStatus())) {
-            throw new BusinessException("已归档的计划不能开始训练");
+        if ("ARCHIVED".equals(plan.getStatus()) || "COMPLETED".equals(plan.getStatus())) {
+            throw new BusinessException("已完成或已归档的计划不能开始训练，请先重新启用");
         }
 
         ensureNoActive(userId);
@@ -518,6 +520,10 @@ public class TrainingSessionService {
                 session.getStartedAt(),
                 session.getEndedAt(),
                 exercises.size(),
+                exercises.stream()
+                        .map(SessionExercise::getExerciseNameSnapshot)
+                        .distinct()
+                        .toList(),
                 completedSets,
                 sets.size(),
                 extraSets,

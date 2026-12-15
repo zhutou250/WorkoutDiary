@@ -8,6 +8,7 @@ import com.fitness.security.SecurityUtils;
 import com.fitness.service.TrainingSessionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/sessions")
@@ -28,9 +31,11 @@ public class TrainingSessionController {
     @GetMapping
     public Result<PageResult<SessionViews.Summary>> list(
             @RequestParam(required = false) String status,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return Result.ok(sessionService.list(SecurityUtils.currentUserId(), status, page, size));
+        return Result.ok(sessionService.list(SecurityUtils.currentUserId(), status, date, page, size));
     }
 
     @GetMapping("/active")

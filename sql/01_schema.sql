@@ -162,7 +162,7 @@ CREATE TABLE workout_plan (
   goal               VARCHAR(30)     NULL,
   start_date         DATE            NULL,
   weeks              INT             NOT NULL DEFAULT 4,
-  status             VARCHAR(20)     NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT / ACTIVE / ARCHIVED',
+  status             VARCHAR(20)     NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT / ACTIVE / COMPLETED / ARCHIVED',
   is_template        TINYINT(1)      NOT NULL DEFAULT 0,
   source_template_id BIGINT UNSIGNED NULL,
   created_at         DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

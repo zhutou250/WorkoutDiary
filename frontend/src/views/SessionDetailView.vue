@@ -84,6 +84,13 @@ const feelingOptions = [
 
 const isActive = computed(() => session.value?.status === 'IN_PROGRESS')
 const canFinish = computed(() => (session.value?.completedSets || 0) > 0)
+const sessionTitle = computed(() => session.value?.planDayTitleSnapshot || '自由训练')
+const sessionSubtitle = computed(() => {
+  const date = session.value?.sessionDate || ''
+  return session.value?.planNameSnapshot
+    ? `${session.value.planNameSnapshot} · ${date}`
+    : `不关联训练计划 · ${date}`
+})
 const hasPlanRemaining = computed(() =>
   (session.value?.exercises || []).some((exercise) =>
     exercise.deviationType === 'NONE'
@@ -97,6 +104,9 @@ function numberText(value, fallback = '—') {
 }
 
 function plannedText(exercise) {
+  if (!exercise.plannedSets) {
+    return '自由训练动作，按实际完成记录'
+  }
   if (exercise.mode === 'TIME' || exercise.mode === 'CARDIO') {
     return `${exercise.plannedSets || 0} 组 × ${exercise.plannedDurationSec || 0} 秒`
   }
@@ -105,6 +115,13 @@ function plannedText(exercise) {
     : `${exercise.plannedRepsMin ?? 0}—${exercise.plannedRepsMax ?? 0}`
   const weight = exercise.plannedWeightKg != null ? ` · ${exercise.plannedWeightKg} kg` : ''
   return `${exercise.plannedSets || 0} 组 × ${reps} 次${weight}`
+}
+
+function deviationLabel(exercise) {
+  if (exercise.deviationType === 'ADDED' && !session.value?.planNameSnapshot) {
+    return '自由训练动作'
+  }
+  return deviationMeta[exercise.deviationType]?.label || exercise.deviationType
 }
 
 function setTypeText(item) {
@@ -377,12 +394,12 @@ onMounted(async () => {
             返回训练记录
           </el-button>
           <div class="title-row">
-            <h1>{{ session.planDayTitleSnapshot }}</h1>
+            <h1>{{ sessionTitle }}</h1>
             <el-tag :type="statusMeta[session.status]?.type || 'info'">
               {{ statusMeta[session.status]?.label || session.status }}
             </el-tag>
           </div>
-          <p>{{ session.planNameSnapshot }} · {{ session.sessionDate }}</p>
+          <p>{{ sessionSubtitle }}</p>
         </div>
         <div v-if="isActive" class="head-actions">
           <el-button
@@ -431,6 +448,15 @@ onMounted(async () => {
         </div>
       </section>
 
+      <section v-if="session.exercises.length === 0" class="empty-session card">
+        <el-empty description="这是自由训练，还没有添加动作" :image-size="90">
+          <el-button type="primary" @click="openAddExercise">
+            <el-icon><Plus /></el-icon>
+            添加第一个动作
+          </el-button>
+        </el-empty>
+      </section>
+
       <section v-for="exercise in session.exercises" :key="exercise.id" class="exercise-card card">
         <header class="exercise-head">
           <div>
@@ -441,7 +467,7 @@ onMounted(async () => {
                 :type="deviationMeta[exercise.deviationType]?.type || 'info'"
                 size="small"
               >
-                {{ deviationMeta[exercise.deviationType]?.label || exercise.deviationType }}
+                {{ deviationLabel(exercise) }}
               </el-tag>
             </div>
             <p>计划：{{ plannedText(exercise) }}</p>
@@ -714,6 +740,11 @@ onMounted(async () => {
 
 .exercise-card {
   padding: 20px 22px;
+  margin-bottom: 14px;
+}
+
+.empty-session {
+  padding: 28px;
   margin-bottom: 14px;
 }
 

@@ -105,7 +105,7 @@ onMounted(load)
     <div class="page-header">
       <div>
         <h1 class="page-title">身体数据</h1>
-        <p class="page-subtitle">记录体重、体脂率和围度，趋势图会在数据统计中展示。</p>
+        <p class="page-subtitle">记录体重、体脂率（可选）和围度，趋势图会在数据统计中展示。</p>
       </div>
       <el-button type="primary" size="large" @click="openCreate">
         <el-icon><Plus /></el-icon>
@@ -164,8 +164,18 @@ onMounted(load)
           <el-form-item label="体重（kg）">
             <el-input-number v-model="form.weightKg" :min="0" :max="500" :step="0.1" style="width: 100%" />
           </el-form-item>
-          <el-form-item label="体脂率（%）">
-            <el-input-number v-model="form.bodyFatPct" :min="0" :max="100" :step="0.1" style="width: 100%" />
+          <el-form-item label="体脂率（%，可选）">
+            <el-input-number
+              v-model="form.bodyFatPct"
+              :min="0"
+              :max="100"
+              :step="0.1"
+              placeholder="不知道可留空"
+              style="width: 100%"
+            />
+            <div class="field-hint">
+              没有测量设备可以留空。可用体脂秤、体成分仪或皮脂钳测量，不建议凭感觉填写。
+            </div>
           </el-form-item>
         </div>
         <el-form-item label="腰围（cm）">
@@ -215,6 +225,14 @@ onMounted(load)
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+
+.field-hint {
+  width: 100%;
+  margin-top: 6px;
+  color: #8b95a7;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 @media (max-width: 900px) {

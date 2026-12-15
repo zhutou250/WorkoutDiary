@@ -212,7 +212,7 @@ workout_session
 | `goal` | VARCHAR(30) | NULL | 计划目标 |
 | `start_date` | DATE | NULL | 开始日期 |
 | `weeks` | INT | DEFAULT 4 | 计划周数 |
-| `status` | VARCHAR(20) | DEFAULT 'DRAFT' | `DRAFT` / `ACTIVE` / `ARCHIVED` |
+| `status` | VARCHAR(20) | DEFAULT 'DRAFT' | `DRAFT` / `ACTIVE` / `COMPLETED` / `ARCHIVED` |
 | `is_template` | TINYINT(1) | DEFAULT 0 | 是否为系统模板 |
 | `source_template_id` | BIGINT UNSIGNED | NULL, FK | 从哪个模板复制而来 |
 

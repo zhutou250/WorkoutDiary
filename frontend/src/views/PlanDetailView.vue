@@ -74,6 +74,7 @@ const goalOptions = [
 const statusMeta = {
   DRAFT: { label: '草稿', type: 'info' },
   ACTIVE: { label: '进行中', type: 'success' },
+  COMPLETED: { label: '已完成', type: 'primary' },
   ARCHIVED: { label: '已归档', type: 'warning' }
 }
 
@@ -92,6 +93,13 @@ const selectedExercise = computed(() =>
   exerciseOptions.value.find((item) => item.id === exerciseForm.exerciseId)
 )
 const selectedMode = computed(() => selectedExercise.value?.mode || 'REPS')
+const canEditPlan = computed(() => ['DRAFT', 'ACTIVE'].includes(plan.value?.status))
+const toggleLabel = computed(() => {
+  if (plan.value?.status === 'ACTIVE') return '转为草稿'
+  if (plan.value?.status === 'COMPLETED') return '重新启用'
+  if (plan.value?.status === 'ARCHIVED') return '恢复为草稿'
+  return '启用计划'
+})
 
 const planRules = {
   name: [{ required: true, message: '请输入计划名称', trigger: 'blur' }],
@@ -181,13 +189,37 @@ async function savePlan() {
   }
 }
 
-async function togglePlanStatus() {
-  const next = plan.value.status === 'ACTIVE' ? 'DRAFT' : 'ACTIVE'
+async function changePlanStatus(status, message) {
   try {
-    plan.value = await updatePlan(plan.value.id, { status: next })
-    ElMessage.success(next === 'ACTIVE' ? '计划已启用' : '计划已转为草稿')
+    plan.value = await updatePlan(plan.value.id, { status })
+    ElMessage.success(message)
   } catch {
     // 请求错误已统一提示
+  }
+}
+
+async function togglePlanStatus() {
+  if (plan.value.status === 'ACTIVE') {
+    await changePlanStatus('DRAFT', '计划已转为草稿')
+  } else if (plan.value.status === 'COMPLETED') {
+    await changePlanStatus('ACTIVE', '计划已重新启用')
+  } else if (plan.value.status === 'ARCHIVED') {
+    await changePlanStatus('DRAFT', '计划已恢复为草稿')
+  } else {
+    await changePlanStatus('ACTIVE', '计划已启用')
+  }
+}
+
+async function completePlan() {
+  try {
+    await ElMessageBox.confirm(
+      '完成后计划会变为只读，不能再修改训练日或动作，也不能开始新训练。之后仍可查看历史和重新启用。确定完成吗？',
+      '完成训练计划',
+      { confirmButtonText: '完成计划', cancelButtonText: '取消', type: 'success' }
+    )
+    await changePlanStatus('COMPLETED', '计划已完成')
+  } catch {
+    // 用户取消或请求失败
   }
 }
 
@@ -414,12 +446,21 @@ onMounted(async () => {
           <p>{{ goalLabel(plan.goal) }} · {{ plan.weeks }} 周 · 开始于 {{ plan.startDate || '未设置' }}</p>
         </div>
         <div class="head-actions">
-          <el-button @click="togglePlanStatus">
-            {{ plan.status === 'ACTIVE' ? '转为草稿' : '启用计划' }}
+          <el-button v-if="plan.status === 'ACTIVE'" type="success" @click="completePlan">
+            完成计划
           </el-button>
-          <el-button @click="openPlanEdit">编辑信息</el-button>
+          <el-button v-if="plan.status === 'ACTIVE'" @click="togglePlanStatus">转为草稿</el-button>
+          <el-button v-else @click="togglePlanStatus">{{ toggleLabel }}</el-button>
+          <el-button v-if="canEditPlan" @click="openPlanEdit">编辑信息</el-button>
           <el-button type="danger" plain @click="removePlan">删除</el-button>
         </div>
+      </div>
+
+      <div v-if="plan.status === 'COMPLETED'" class="plan-banner completed">
+        计划已完成，当前为只读状态。需要继续调整或训练时，点击“重新启用”。
+      </div>
+      <div v-else-if="plan.status === 'ARCHIVED'" class="plan-banner archived">
+        计划已归档，当前为只读状态。点击“恢复为草稿”后可继续编辑。
       </div>
 
       <section v-for="week in plan.weeks" :key="week" class="week-card card">
@@ -428,7 +469,7 @@ onMounted(async () => {
             <span class="week-index">W{{ week }}</span>
             <h2>第 {{ week }} 周</h2>
           </div>
-          <el-button type="primary" plain @click="openAddDay(week)">
+          <el-button v-if="canEditPlan" type="primary" plain @click="openAddDay(week)">
             <el-icon><Plus /></el-icon>
             添加训练日
           </el-button>
@@ -441,7 +482,7 @@ onMounted(async () => {
                 <span class="day-label">{{ dayName(day.dayOfWeek) }}</span>
                 <h3>{{ day.title }}</h3>
               </div>
-              <el-dropdown trigger="click">
+              <el-dropdown v-if="canEditPlan" trigger="click">
                 <el-button text><el-icon><MoreFilled /></el-icon></el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
@@ -462,7 +503,7 @@ onMounted(async () => {
                   </span>
                 </div>
                 <div class="target">{{ targetText(item) }}</div>
-                <el-dropdown trigger="click">
+                <el-dropdown v-if="canEditPlan" trigger="click">
                   <el-button text size="small"><el-icon><MoreFilled /></el-icon></el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
@@ -476,11 +517,16 @@ onMounted(async () => {
             <div v-else class="day-empty">还没有动作安排</div>
 
             <footer class="day-actions">
-              <el-button type="primary" size="small" :disabled="!day.exercises.length" @click="startTraining(day)">
+              <el-button
+                type="primary"
+                size="small"
+                :disabled="!day.exercises.length || !canEditPlan"
+                @click="startTraining(day)"
+              >
                 <el-icon><VideoPlay /></el-icon>
                 开始训练
               </el-button>
-              <el-button size="small" @click="openAddExercise(day)">
+              <el-button v-if="canEditPlan" size="small" @click="openAddExercise(day)">
                 <el-icon><Plus /></el-icon>
                 添加动作
               </el-button>
@@ -511,6 +557,7 @@ onMounted(async () => {
           <el-select v-model="planForm.status" style="width: 100%">
             <el-option label="草稿" value="DRAFT" />
             <el-option label="进行中" value="ACTIVE" />
+            <el-option label="已完成" value="COMPLETED" />
             <el-option label="已归档" value="ARCHIVED" />
           </el-select>
         </el-form-item>
@@ -654,6 +701,25 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.plan-banner {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.plan-banner.completed {
+  border: 1px solid #cfe8d8;
+  background: #f0faf4;
+  color: #18794e;
+}
+
+.plan-banner.archived {
+  border: 1px solid #eadfc8;
+  background: #fbf7ed;
+  color: #8a6d1d;
 }
 
 .week-card {

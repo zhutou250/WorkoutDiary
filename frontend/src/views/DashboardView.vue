@@ -3,8 +3,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Calendar, CircleCheck, DataLine, Timer } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
+import TrainingCalendar from '../components/TrainingCalendar.vue'
 import { listPlans } from '../api/plans'
-import { getActiveSession, listSessions } from '../api/sessions'
+import { getActiveSession, listSessions, startFreeSession } from '../api/sessions'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -13,6 +14,16 @@ const activeSession = ref(null)
 const recentSessions = ref([])
 const totalSessions = ref(0)
 const planCount = ref(0)
+const dayDialogVisible = ref(false)
+const dayLoading = ref(false)
+const selectedDate = ref('')
+const daySessions = ref([])
+
+const sessionStatusMeta = {
+  COMPLETED: { label: '已完成', type: 'success' },
+  IN_PROGRESS: { label: '进行中', type: 'warning' },
+  CANCELLED: { label: '已取消', type: 'info' }
+}
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -88,6 +99,39 @@ async function loadDashboard() {
   }
 }
 
+async function startFreeTraining() {
+  try {
+    const session = await startFreeSession()
+    router.push(`/sessions/${session.id}`)
+  } catch {
+    // 请求错误已统一提示
+  }
+}
+
+async function openDayDetail(day) {
+  selectedDate.value = day.date
+  dayDialogVisible.value = true
+  dayLoading.value = true
+  daySessions.value = []
+  try {
+    const data = await listSessions({ date: day.date, page: 1, size: 50 })
+    daySessions.value = data.records
+  } catch {
+    // 请求错误已统一提示
+  } finally {
+    dayLoading.value = false
+  }
+}
+
+function sessionTitle(session) {
+  return session.planDayTitleSnapshot || '自由训练'
+}
+
+function openSession(session) {
+  dayDialogVisible.value = false
+  router.push(`/sessions/${session.id}`)
+}
+
 onMounted(loadDashboard)
 </script>
 
@@ -102,6 +146,10 @@ onMounted(loadDashboard)
           <el-button type="primary" size="large" @click="router.push('/plans')">
             <el-icon><Calendar /></el-icon>
             查看训练计划
+          </el-button>
+          <el-button size="large" @click="startFreeTraining">
+            <el-icon><EditPen /></el-icon>
+            自由训练
           </el-button>
           <el-button size="large" @click="router.push('/exercises')">
             浏览动作库
@@ -176,23 +224,44 @@ onMounted(loadDashboard)
       </div>
     </section>
 
-    <section class="card roadmap">
+    <section class="card dashboard-calendar">
       <div class="panel-head">
         <div>
-          <h3>当前开发进度</h3>
-          <p>按“先闭环、后增强”的顺序推进。</p>
+          <h3>训练日历</h3>
+          <p>点击有蓝点的日期，可以查看当天练了哪些动作。</p>
         </div>
+        <el-button text type="primary" @click="router.push('/stats')">完整统计</el-button>
       </div>
-      <div class="roadmap-list">
-        <span class="done">登录与鉴权</span>
-        <span class="done">动作库</span>
-        <span class="done">训练计划</span>
-        <span class="done">开始训练</span>
-        <span class="done">逐组记录</span>
-        <span>数据统计</span>
-        <span>规则建议</span>
-      </div>
+      <TrainingCalendar @select-date="openDayDetail" />
     </section>
+
+    <el-dialog v-model="dayDialogVisible" :title="`${selectedDate} 训练记录`" width="640px">
+      <div v-loading="dayLoading" class="day-session-wrap">
+        <div v-if="daySessions.length" class="day-session-list">
+          <article
+            v-for="session in daySessions"
+            :key="session.id"
+            class="day-session"
+            @click="openSession(session)"
+          >
+            <div class="day-session-head">
+              <strong>{{ sessionTitle(session) }}</strong>
+              <el-tag :type="sessionStatusMeta[session.status]?.type || 'info'" size="small">
+                {{ sessionStatusMeta[session.status]?.label || session.status }}
+              </el-tag>
+            </div>
+            <p>{{ session.planNameSnapshot || '不关联训练计划' }}</p>
+            <p class="exercise-names">
+              {{ session.exerciseNames?.length ? session.exerciseNames.join('、') : '暂无动作名称' }}
+            </p>
+            <div class="day-session-stats">
+              {{ session.completedSets }} 组 · {{ Number(session.volumeKg || 0).toLocaleString('zh-CN') }} kg
+            </div>
+          </article>
+        </div>
+        <el-empty v-else-if="!dayLoading" description="当天没有训练记录" :image-size="80" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -316,6 +385,66 @@ onMounted(loadDashboard)
   gap: 16px;
 }
 
+.dashboard-calendar {
+  margin-top: 16px;
+  padding: 22px 24px;
+}
+
+.day-session-wrap {
+  min-height: 100px;
+}
+
+.day-session-list {
+  display: grid;
+  max-height: 480px;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.day-session {
+  padding: 14px 16px;
+  border: 1px solid #e8ebf2;
+  border-radius: 11px;
+  background: #fbfcfe;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.day-session:hover {
+  border-color: #cfe0ff;
+  background: #f5f8ff;
+}
+
+.day-session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.day-session-head strong {
+  font-size: 14px;
+}
+
+.day-session p {
+  margin: 5px 0 0;
+  color: #8b95a7;
+  font-size: 11px;
+}
+
+.day-session .exercise-names {
+  color: #5b6b85;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.day-session-stats {
+  margin-top: 8px;
+  color: #3f7cff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .panel {
   padding: 22px 24px 12px;
 }
@@ -412,34 +541,6 @@ onMounted(loadDashboard)
   flex-shrink: 0;
   color: #5b6b85;
   font-size: 12px;
-}
-
-.roadmap {
-  margin-top: 16px;
-  padding: 22px 24px 24px;
-}
-
-.roadmap-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.roadmap-list span {
-  padding: 7px 14px;
-  border: 1px dashed #d8deea;
-  border-radius: 999px;
-  color: #8b95a7;
-  font-size: 12px;
-}
-
-.roadmap-list span.done {
-  border-style: solid;
-  border-color: #cfe0ff;
-  background: #eef4ff;
-  color: #3f7cff;
-  font-weight: 600;
 }
 
 @media (max-width: 1100px) {

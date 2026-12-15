@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { copyPlanTemplate, createPlan, deletePlan, listPlanTemplates, listPlans } from '../api/plans'
+import { startFreeSession } from '../api/sessions'
 
 const router = useRouter()
 const loading = ref(false)
@@ -31,6 +32,7 @@ const goalOptions = [
 const statusMeta = {
   DRAFT: { label: '草稿', type: 'info' },
   ACTIVE: { label: '进行中', type: 'success' },
+  COMPLETED: { label: '已完成', type: 'primary' },
   ARCHIVED: { label: '已归档', type: 'warning' }
 }
 
@@ -80,6 +82,15 @@ async function openTemplates() {
   try {
     templates.value = await listPlanTemplates()
     templateDialogVisible.value = true
+  } catch {
+    // 请求错误已统一提示
+  }
+}
+
+async function startFreeTraining() {
+  try {
+    const session = await startFreeSession()
+    router.push(`/sessions/${session.id}`)
   } catch {
     // 请求错误已统一提示
   }
@@ -142,6 +153,10 @@ onMounted(loadData)
         <p class="page-subtitle">把每周训练日和动作安排好，训练时可以直接从这里开始。</p>
       </div>
       <div class="head-actions">
+        <el-button size="large" @click="startFreeTraining">
+          <el-icon><EditPen /></el-icon>
+          自由训练
+        </el-button>
         <el-button size="large" @click="openTemplates">
           <el-icon><CopyDocument /></el-icon>
           使用模板

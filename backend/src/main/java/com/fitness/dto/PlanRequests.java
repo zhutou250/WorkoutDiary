@@ -45,7 +45,7 @@ public final class PlanRequests {
             @Max(value = 52, message = "计划周数不能超过 52")
             Integer weeks,
 
-            @Pattern(regexp = "DRAFT|ACTIVE|ARCHIVED", message = "计划状态取值不正确")
+            @Pattern(regexp = "DRAFT|ACTIVE|COMPLETED|ARCHIVED", message = "计划状态取值不正确")
             String status
     ) {
     }
